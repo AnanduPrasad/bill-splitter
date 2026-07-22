@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bill Split</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="container">
+  <h1>Bill Split</h1>
+
+  <!-- People -->
+  <div class="card">
+    <div class="card-title">People</div>
+    <div class="people-grid" id="peopleGrid"></div>
+    <button class="btn btn-ghost" id="addPersonBtn">+ Add Person</button>
+  </div>
+
+  <!-- Items -->
+  <div class="card">
+    <div class="card-title">Items</div>
+    <div style="overflow-x:auto;">
+      <table class="items-table">
+        <thead>
+          <tr id="itemsHeader">
+            <th>Item</th>
+            <th class="center" style="min-width:90px;">Amount (₹)</th>
+            <!-- person columns injected here -->
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="itemsBody"></tbody>
+      </table>
+    </div>
+    <div style="margin-top:12px;">
+      <button class="btn btn-ghost" id="addItemBtn">+ Add Item</button>
+    </div>
+  </div>
+
+  <!-- Tax -->
+  <div class="card">
+    <div class="card-title">Tax & Fees</div>
+    <div class="tax-row">
+      <label>Tax / Other charges</label>
+      <span style="color:#6b7280; font-size:0.9rem;">₹</span>
+      <input type="number" inputmode="decimal" class="input-field input-amount" id="taxInput" value="0" min="0" step="0.01" placeholder="0.00">
+      <span class="tax-split-label">Split equally among all</span>
+    </div>
+  </div>
+
+  <!-- Summary -->
+  <div class="card">
+    <div class="card-title">Summary</div>
+    <div class="summary-grid" id="summaryGrid"></div>
+    <div class="total-row">
+      <span class="total-label">Grand Total</span>
+      <span class="total-amount" id="grandTotal">₹0.00</span>
+    </div>
+    <div class="actions-row">
+      <button class="btn btn-ghost btn-sm" id="copyBtn">Copy Summary</button>
+    </div>
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
