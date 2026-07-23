@@ -1,5 +1,6 @@
 const COLORS = ['av-0','av-1','av-2','av-3','av-4'];
-const DEFAULT_NAMES = ['A','B','C','D','E'];
+const DEFAULT_NAMES = Array.from({ length: 26 }, (_, idx) => String.fromCharCode(65 + idx));
+const PARTICIPANT_THRESHOLD = 5;
 
 let people = [
   { id: 0, name: '' },
@@ -9,12 +10,25 @@ let items = [];
 let nextPersonId = 2;
 let nextItemId = 0;
 
+function getDefaultPersonName(idx) {
+  return DEFAULT_NAMES[idx] || `P${idx + 1}`;
+}
+
 function getLabel(p) {
   const idx = people.indexOf(p);
-  return p.name.trim() || DEFAULT_NAMES[idx % DEFAULT_NAMES.length] || `P${idx+1}`;
+  return p.name.trim() || getDefaultPersonName(idx);
 }
 
 function getColor(idx) { return COLORS[idx % COLORS.length]; }
+function useDropdownParticipants() {
+  return people.length > PARTICIPANT_THRESHOLD;
+}
+
+function getParticipantLabel(item) {
+  const selected = people.filter(p => item.checked[p.id]);
+  if (selected.length === 0) return 'Select people';
+  return selected.map(getLabel).join(', ');
+}
 
 // ── Render people ──────────────────────────────────────────────
 function renderPeople() {
@@ -23,10 +37,11 @@ function renderPeople() {
   people.forEach((p, idx) => {
     const chip = document.createElement('div');
     chip.className = 'person-chip';
+    const defaultName = getDefaultPersonName(idx);
     chip.innerHTML = `
-      <div class="person-avatar ${getColor(idx)}">${DEFAULT_NAMES[idx % DEFAULT_NAMES.length]}</div>
+      <div class="person-avatar ${getColor(idx)}">${defaultName}</div>
       <input class="person-name-input" type="text" maxlength="12"
-        placeholder="${DEFAULT_NAMES[idx % DEFAULT_NAMES.length]}"
+        placeholder="${defaultName}"
         value="${p.name}"
         data-id="${p.id}">
       ${people.length > 2 ? `<button class="remove-person" data-id="${p.id}" title="Remove">×</button>` : ''}
@@ -58,13 +73,23 @@ function renderPeople() {
 function renderItemsHeader() {
   const header = document.getElementById('itemsHeader');
   while (header.children.length > 2) header.removeChild(header.children[2]);
-  people.forEach(p => {
+
+  if (useDropdownParticipants()) {
     const th = document.createElement('th');
     th.className = 'center';
-    th.textContent = getLabel(p);
-    th.style.minWidth = '48px';
+    th.textContent = 'People';
+    th.style.minWidth = '130px';
     header.appendChild(th);
-  });
+  } else {
+    people.forEach(p => {
+      const th = document.createElement('th');
+      th.className = 'center';
+      th.textContent = getLabel(p);
+      th.style.minWidth = '48px';
+      header.appendChild(th);
+    });
+  }
+
   header.appendChild(document.createElement('th'));
 }
 
@@ -102,18 +127,54 @@ function renderItemsBody() {
     tdAmt.appendChild(amtInp);
     tr.appendChild(tdAmt);
 
-    // Checkbox per person
-    people.forEach(p => {
-      const tdCb = document.createElement('td');
-      tdCb.className = 'checkbox-cell';
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.className = 'custom-cb';
-      cb.checked = !!item.checked[p.id];
-      cb.addEventListener('change', e => { item.checked[p.id] = e.target.checked; renderSummary(); });
-      tdCb.appendChild(cb);
-      tr.appendChild(tdCb);
-    });
+    if (useDropdownParticipants()) {
+      const tdParticipants = document.createElement('td');
+      tdParticipants.className = 'participants-cell';
+
+      const participantSelect = document.createElement('select');
+      participantSelect.className = 'participant-select';
+      participantSelect.multiple = true;
+      participantSelect.size = Math.min(people.length, 6);
+      participantSelect.title = 'Select people for this item';
+
+      people.forEach(p => {
+        const option = document.createElement('option');
+        option.value = String(p.id);
+        option.textContent = getLabel(p);
+        option.selected = !!item.checked[p.id];
+        participantSelect.appendChild(option);
+      });
+
+      participantSelect.addEventListener('change', () => {
+        const rowItem = items.find(i => i.id === item.id);
+        if (!rowItem) return;
+
+        people.forEach(p => {
+          rowItem.checked[p.id] = false;
+        });
+
+        Array.from(participantSelect.selectedOptions).forEach(option => {
+          rowItem.checked[+option.value] = true;
+        });
+
+        renderSummary();
+      });
+
+      tdParticipants.appendChild(participantSelect);
+      tr.appendChild(tdParticipants);
+    } else {
+      people.forEach(p => {
+        const tdCb = document.createElement('td');
+        tdCb.className = 'checkbox-cell';
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'custom-cb';
+        cb.checked = !!item.checked[p.id];
+        cb.addEventListener('change', e => { item.checked[p.id] = e.target.checked; renderSummary(); });
+        tdCb.appendChild(cb);
+        tr.appendChild(tdCb);
+      });
+    }
 
     // Remove cell
     const tdRm = document.createElement('td');
@@ -204,10 +265,6 @@ document.getElementById('copyBtn').addEventListener('click', () => {
 
 // ── Add person ─────────────────────────────────────────────────
 document.getElementById('addPersonBtn').addEventListener('click', () => {
-  if (people.length >= 5) {
-    alert('Maximum 5 people supported.');
-    return;
-  }
   people.push({ id: nextPersonId++, name: '' });
   renderAll();
 });

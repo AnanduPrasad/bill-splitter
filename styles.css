@@ -13,6 +13,7 @@ h1 {
   font-size: 1.8rem;
   font-weight: 700;
   background: linear-gradient(135deg, #6ee7f7, #a78bfa);
+  background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   margin-bottom: 28px;
@@ -153,9 +154,48 @@ h1 {
 }
 
 /* Items */
+.items-scroll {
+  overflow-x: auto;
+  overflow-y: visible;
+  position: relative;
+}
+
 .items-table {
   width: 100%;
   border-collapse: collapse;
+}
+
+.participants-cell {
+  min-width: 160px;
+}
+
+.participant-select {
+  width: 100%;
+  min-height: 130px;
+  background: linear-gradient(180deg, #23263a 0%, #1c1f2e 100%);
+  border: 1px solid #3d4166;
+  border-radius: 12px;
+  color: #e2e8f0;
+  padding: 8px;
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.participant-select:focus {
+  border-color: #a78bfa;
+  box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.2);
+}
+
+.participant-select option {
+  padding: 8px 6px;
+  background: #23263a;
+  color: #e2e8f0;
+}
+
+.participant-select option:checked {
+  background: linear-gradient(135deg, #6ee7f7 0%, #a78bfa 100%);
+  color: #0f1117;
+  font-weight: 700;
 }
 
 .items-table th {
@@ -337,6 +377,9 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 
   .items-table th { font-size: 0.65rem; padding: 0 4px 8px; letter-spacing: 0.3px; }
   .item-row td { padding: 5px 4px; }
+  .participants-cell { min-width: 124px; }
+  .participant-summary { font-size: 0.75rem; padding: 7px 10px; }
+  .participant-option { font-size: 0.72rem; }
 
   .input-field { padding: 8px 8px; font-size: 0.85rem; }
   .input-amount { width: 76px; }
