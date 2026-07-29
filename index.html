@@ -17,6 +17,62 @@
     <button class="btn btn-ghost" id="addPersonBtn">+ Add Person</button>
   </div>
 
+  <!-- ChatGPT Import -->
+  <div class="card" id="importCard">
+    <div class="card-title-row" id="importToggle">
+      <div class="card-title">Import from ChatGPT</div>
+      <span class="import-chevron" id="importChevron">▼</span>
+    </div>
+
+    <div id="importBody" style="display:none; margin-top:14px;">
+
+      <!-- Prompt display -->
+      <div class="import-section-label">Step 1 — Copy this prompt and paste it into ChatGPT along with your bill photo</div>
+      <div class="prompt-box" id="chatgptPrompt">I will upload a photo of a bill. Extract all individual line items and return ONLY a JSON object in this exact format — no explanation, no markdown, just the raw JSON:
+
+{
+  "items": [
+    { "name": "Item name", "amount": 0.00 }
+  ],
+  "tax": 0.00
+}
+
+Rules:
+- "name": item description as it appears on the bill
+- "amount": price as a plain number, no currency symbol
+- "tax": total tax, service charge, GST, or any extra fee as a plain number (0 if none)
+- Do NOT include totals or subtotals in the items array</div>
+      <button class="btn btn-ghost btn-sm" id="copyPromptBtn" style="margin-top:8px;">Copy Prompt</button>
+
+      <!-- Divider -->
+      <div class="divider" style="margin: 16px 0;"></div>
+
+      <!-- JSON paste area -->
+      <div class="import-section-label">Step 2 — Paste ChatGPT's JSON response here</div>
+      <textarea
+        id="jsonInput"
+        class="json-textarea"
+        placeholder='{"items":[{"name":"Butter Chicken","amount":350},{"name":"Garlic Naan","amount":90}],"tax":45}'
+        rows="6"
+      ></textarea>
+
+      <!-- Error message -->
+      <div id="importError" class="import-error" style="display:none;"></div>
+
+      <!-- Import mode toggle + button -->
+      <div class="import-actions">
+        <label class="import-mode-label">
+          <input type="radio" name="importMode" value="replace" checked> Replace existing items
+        </label>
+        <label class="import-mode-label">
+          <input type="radio" name="importMode" value="append"> Append to existing items
+        </label>
+        <button class="btn btn-primary btn-sm" id="importBtn">Import Items</button>
+      </div>
+
+    </div>
+  </div>
+
   <!-- Items -->
   <div class="card">
     <div class="card-title">Items</div>
@@ -44,7 +100,7 @@
     <div class="tax-row">
       <label>Tax / Other charges</label>
       <span style="color:#6b7280; font-size:0.9rem;">₹</span>
-      <input type="number" inputmode="decimal" class="input-field input-amount" id="taxInput" value="0" min="0" step="0.01" placeholder="0.00">
+      <input type="number" inputmode="decimal" class="input-field input-amount" id="taxInput" min="0" step="0.01" placeholder="0.00">
       <span class="tax-split-label">Split equally among all</span>
     </div>
   </div>
