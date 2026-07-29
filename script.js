@@ -1,6 +1,5 @@
 const COLORS = ['av-0','av-1','av-2','av-3','av-4'];
 const DEFAULT_NAMES = Array.from({ length: 26 }, (_, idx) => String.fromCharCode(65 + idx));
-const PARTICIPANT_THRESHOLD = 5;
 
 let people = [
   { id: 0, name: '' },
@@ -20,15 +19,6 @@ function getLabel(p) {
 }
 
 function getColor(idx) { return COLORS[idx % COLORS.length]; }
-function useDropdownParticipants() {
-  return people.length > PARTICIPANT_THRESHOLD;
-}
-
-function getParticipantLabel(item) {
-  const selected = people.filter(p => item.checked[p.id]);
-  if (selected.length === 0) return 'Select people';
-  return selected.map(getLabel).join(', ');
-}
 
 // ── Render people ──────────────────────────────────────────────
 function renderPeople() {
@@ -74,21 +64,13 @@ function renderItemsHeader() {
   const header = document.getElementById('itemsHeader');
   while (header.children.length > 2) header.removeChild(header.children[2]);
 
-  if (useDropdownParticipants()) {
+  people.forEach(p => {
     const th = document.createElement('th');
     th.className = 'center';
-    th.textContent = 'People';
-    th.style.minWidth = '130px';
+    th.textContent = getLabel(p);
+    th.style.minWidth = '48px';
     header.appendChild(th);
-  } else {
-    people.forEach(p => {
-      const th = document.createElement('th');
-      th.className = 'center';
-      th.textContent = getLabel(p);
-      th.style.minWidth = '48px';
-      header.appendChild(th);
-    });
-  }
+  });
 
   header.appendChild(document.createElement('th'));
 }
@@ -127,54 +109,18 @@ function renderItemsBody() {
     tdAmt.appendChild(amtInp);
     tr.appendChild(tdAmt);
 
-    if (useDropdownParticipants()) {
-      const tdParticipants = document.createElement('td');
-      tdParticipants.className = 'participants-cell';
-
-      const participantSelect = document.createElement('select');
-      participantSelect.className = 'participant-select';
-      participantSelect.multiple = true;
-      participantSelect.size = Math.min(people.length, 6);
-      participantSelect.title = 'Select people for this item';
-
-      people.forEach(p => {
-        const option = document.createElement('option');
-        option.value = String(p.id);
-        option.textContent = getLabel(p);
-        option.selected = !!item.checked[p.id];
-        participantSelect.appendChild(option);
-      });
-
-      participantSelect.addEventListener('change', () => {
-        const rowItem = items.find(i => i.id === item.id);
-        if (!rowItem) return;
-
-        people.forEach(p => {
-          rowItem.checked[p.id] = false;
-        });
-
-        Array.from(participantSelect.selectedOptions).forEach(option => {
-          rowItem.checked[+option.value] = true;
-        });
-
-        renderSummary();
-      });
-
-      tdParticipants.appendChild(participantSelect);
-      tr.appendChild(tdParticipants);
-    } else {
-      people.forEach(p => {
-        const tdCb = document.createElement('td');
-        tdCb.className = 'checkbox-cell';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.className = 'custom-cb';
-        cb.checked = !!item.checked[p.id];
-        cb.addEventListener('change', e => { item.checked[p.id] = e.target.checked; renderSummary(); });
-        tdCb.appendChild(cb);
-        tr.appendChild(tdCb);
-      });
-    }
+    // Checkboxes for each person
+    people.forEach(p => {
+      const tdCb = document.createElement('td');
+      tdCb.className = 'checkbox-cell';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'custom-cb';
+      cb.checked = !!item.checked[p.id];
+      cb.addEventListener('change', e => { item.checked[p.id] = e.target.checked; renderSummary(); });
+      tdCb.appendChild(cb);
+      tr.appendChild(tdCb);
+    });
 
     // Remove cell
     const tdRm = document.createElement('td');
@@ -267,6 +213,103 @@ document.getElementById('copyBtn').addEventListener('click', () => {
 document.getElementById('addPersonBtn').addEventListener('click', () => {
   people.push({ id: nextPersonId++, name: '' });
   renderAll();
+});
+
+// ── ChatGPT Import ─────────────────────────────────────────────
+function importItemsFromJSON(jsonText, mode) {
+  const errorEl = document.getElementById('importError');
+  errorEl.style.display = 'none';
+  errorEl.textContent = '';
+
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText.trim());
+  } catch (e) {
+    errorEl.textContent = 'Invalid JSON — make sure you copied the full response from ChatGPT.';
+    errorEl.style.display = 'block';
+    return;
+  }
+
+  if (!parsed.items || !Array.isArray(parsed.items)) {
+    errorEl.textContent = 'JSON must have an "items" array. Check that ChatGPT followed the prompt format.';
+    errorEl.style.display = 'block';
+    return;
+  }
+
+  const validItems = [];
+  const skipped = [];
+
+  parsed.items.forEach((entry, idx) => {
+    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+    const amount = parseFloat(entry.amount);
+    if (!name || isNaN(amount)) {
+      skipped.push(idx + 1);
+      return;
+    }
+    validItems.push({ id: nextItemId++, name, amount, checked: {} });
+  });
+
+  if (validItems.length === 0) {
+    errorEl.textContent = 'No valid items found in the JSON. Each item needs a "name" and a numeric "amount".';
+    errorEl.style.display = 'block';
+    return;
+  }
+
+  if (mode === 'replace') {
+    items = validItems;
+  } else {
+    items = items.concat(validItems);
+  }
+
+  // Auto-populate tax if present in JSON
+  const taxVal = parseFloat(parsed.tax);
+  if (!isNaN(taxVal) && taxVal > 0) {
+    document.getElementById('taxInput').value = taxVal;
+  } else if (!isNaN(taxVal)) {
+    document.getElementById('taxInput').value = '';
+  }
+
+  renderItemsBody();
+  renderSummary();
+
+  if (skipped.length > 0) {
+    errorEl.textContent = `Imported ${validItems.length} item(s). Skipped ${skipped.length} item(s) missing a name or amount (rows: ${skipped.join(', ')}).`;
+    errorEl.style.display = 'block';
+    errorEl.style.background = '#1e2f1e';
+    errorEl.style.borderColor = '#2d5c2d';
+    errorEl.style.color = '#6ee7b7';
+  } else {
+    // Auto-collapse on clean import
+    document.getElementById('importBody').style.display = 'none';
+    document.getElementById('importChevron').style.transform = '';
+    document.getElementById('jsonInput').value = '';
+  }
+}
+
+// ── Import card toggle ─────────────────────────────────────────
+document.getElementById('importToggle').addEventListener('click', () => {
+  const body = document.getElementById('importBody');
+  const chevron = document.getElementById('importChevron');
+  const isOpen = body.style.display !== 'none';
+  body.style.display = isOpen ? 'none' : 'block';
+  chevron.style.transform = isOpen ? '' : 'rotate(180deg)';
+});
+
+// ── Copy prompt ────────────────────────────────────────────────
+document.getElementById('copyPromptBtn').addEventListener('click', () => {
+  const promptText = document.getElementById('chatgptPrompt').textContent;
+  navigator.clipboard.writeText(promptText).then(() => {
+    const btn = document.getElementById('copyPromptBtn');
+    btn.textContent = 'Copied!';
+    setTimeout(() => { btn.textContent = 'Copy Prompt'; }, 1800);
+  });
+});
+
+// ── Import button ──────────────────────────────────────────────
+document.getElementById('importBtn').addEventListener('click', () => {
+  const jsonText = document.getElementById('jsonInput').value;
+  const mode = document.querySelector('input[name="importMode"]:checked').value;
+  importItemsFromJSON(jsonText, mode);
 });
 
 // ── Add item ───────────────────────────────────────────────────
