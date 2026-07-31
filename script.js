@@ -43,7 +43,7 @@ function renderPeople() {
     inp.addEventListener('input', e => {
       const id = +e.target.dataset.id;
       const person = people.find(p => p.id === id);
-      if (person) person.name = e.target.value;
+      if (person) person.name = e.target.value.replace(/[''‚‛]/g, "'");
       renderItemsHeader();
       renderSummary();
     });
@@ -91,7 +91,7 @@ function renderItemsBody() {
     nameInp.type = 'text';
     nameInp.placeholder = 'Item name';
     nameInp.value = item.name;
-    nameInp.addEventListener('input', e => { item.name = e.target.value; renderSummary(); });
+    nameInp.addEventListener('input', e => { item.name = e.target.value.replace(/[''‚‛]/g, "'"); renderSummary(); });
     tdName.appendChild(nameInp);
     tr.appendChild(tdName);
 
@@ -221,9 +221,13 @@ function importItemsFromJSON(jsonText, mode) {
   errorEl.style.display = 'none';
   errorEl.textContent = '';
 
+  const normalised = jsonText.trim()
+    .replace(/[“”„‟]/g, '"')
+    .replace(/[‘’‚‛]/g, "'");
+
   let parsed;
   try {
-    parsed = JSON.parse(jsonText.trim());
+    parsed = JSON.parse(normalised);
   } catch (e) {
     errorEl.textContent = 'Invalid JSON — make sure you copied the full response from ChatGPT.';
     errorEl.style.display = 'block';
