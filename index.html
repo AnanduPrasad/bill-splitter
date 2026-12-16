@@ -34,14 +34,19 @@
   "items": [
     { "name": "Item name", "amount": 0.00 }
   ],
-  "tax": 0.00
+  "tax": 0.00,
+  "round_off": 0.00,
+  "total": 0.00
 }
 
 Rules:
+- "round_off": rounding adjustment or discount printed on the bill, as a plain number (negative if it reduces the bill, 0 if none)
+- "total": the final grand total payable exactly as printed on the bill
 - "name": item description as it appears on the bill
 - "amount": price as a plain number, no currency symbol
 - "tax": total tax, service charge, GST, or any extra fee as a plain number (0 if none)
-- Do NOT include totals or subtotals in the items array</div>
+- Do NOT include totals or subtotals in the items array
+- Output must be standard valid JSON: double quotes, no trailing commas, no comments, numbers without commas or symbols</div>
       <button class="btn btn-ghost btn-sm" id="copyPromptBtn" style="margin-top:8px;">Copy Prompt</button>
 
       <!-- Divider -->
@@ -101,6 +106,12 @@ Rules:
       <label>Tax / Other charges</label>
       <span style="color:#6b7280; font-size:0.9rem;">₹</span>
       <input type="number" inputmode="decimal" class="input-field input-amount" id="taxInput" min="0" step="0.01" placeholder="0.00">
+      <span class="tax-split-label">Split equally among all</span>
+    </div>
+    <div class="tax-row" style="margin-top:10px;">
+      <label>Round off / Discount (use − for deduction)</label>
+      <span style="color:#6b7280; font-size:0.9rem;">₹</span>
+      <input type="number" inputmode="decimal" class="input-field input-amount" id="roundOffInput" step="0.01" placeholder="0.00">
       <span class="tax-split-label">Split equally among all</span>
     </div>
   </div>

@@ -143,7 +143,10 @@ function renderItemsBody() {
 // ── Compute totals ─────────────────────────────────────────────
 function computeTotals() {
   const tax = parseFloat(document.getElementById('taxInput').value) || 0;
+  const roundOff = parseFloat(document.getElementById('roundOffInput').value) || 0;
+  const extraPerPerson = people.length > 0 ? (tax + roundOff) / people.length : 0;
   const taxPerPerson = people.length > 0 ? tax / people.length : 0;
+  const roundOffPerPerson = people.length > 0 ? roundOff / people.length : 0;
 
   const totals = {};
   const breakdowns = {};
@@ -161,13 +164,26 @@ function computeTotals() {
   });
 
   people.forEach(p => {
-    totals[p.id] += taxPerPerson;
+    totals[p.id] += extraPerPerson;
     if (taxPerPerson > 0) breakdowns[p.id].push(`Tax ₹${taxPerPerson.toFixed(2)}`);
+    if (roundOffPerPerson) breakdowns[p.id].push(`Round off ₹${roundOffPerPerson.toFixed(2)}`);
   });
 
-  const grandTotal = Object.values(totals).reduce((a, b) => a + b, 0);
+  // Round to whole paise so displayed shares add up exactly to the grand total
+  const rawTotal = Object.values(totals).reduce((a, b) => a + b, 0);
+  const targetCents = Math.round(rawTotal * 100);
+  const cents = {};
+  let used = 0;
+  people.forEach(p => { cents[p.id] = Math.floor(totals[p.id] * 100 + 1e-6); used += cents[p.id]; });
+  const order = [...people].sort((a, b) =>
+    (totals[b.id] * 100 - cents[b.id]) - (totals[a.id] * 100 - cents[a.id]));
+  for (let i = 0; used < targetCents && order.length; i++, used++) cents[order[i % order.length].id]++;
+  people.forEach(p => { totals[p.id] = cents[p.id] / 100; });
+
+  const grandTotal = targetCents / 100;
   return { totals, breakdowns, grandTotal };
 }
+
 
 // ── Render summary ─────────────────────────────────────────────
 function renderSummary() {
@@ -216,25 +232,81 @@ document.getElementById('addPersonBtn').addEventListener('click', () => {
 });
 
 // ── ChatGPT Import ─────────────────────────────────────────────
+function toNumber(v) {
+  if (typeof v === 'number') return isFinite(v) ? v : NaN;
+  if (typeof v !== 'string') return NaN;
+  let s = v.trim();
+  const neg = /^\(.*\)$/.test(s) || /^-|−/.test(s);
+  s = s.replace(/[^\d.,]/g, '');
+  if (/,\d{1,2}$/.test(s) && !/\./.test(s)) s = s.replace(',', '.');
+  s = s.replace(/,/g, '');
+  const n = parseFloat(s);
+  return isNaN(n) ? NaN : (neg ? -n : n);
+}
+
+// Pull a JSON value out of arbitrary text (code fences, prose, trailing commas, comments)
+function parseLooseJSON(text) {
+  let s = text.trim()
+    .replace(/[“”„‟]/g, '"')
+    .replace(/[‘’‚‛]/g, "'")
+    .replace(/^\uFEFF/, '');
+  try { return JSON.parse(s); } catch (e) { /* fall through */ }
+
+  const fence = s.match(/```(?:json|JSON)?\s*([\s\S]*?)```/);
+  if (fence) s = fence[1].trim();
+
+  const candidates = [s];
+  const firstObj = s.indexOf('{'), lastObj = s.lastIndexOf('}');
+  const firstArr = s.indexOf('['), lastArr = s.lastIndexOf(']');
+  if (firstObj !== -1 && lastObj > firstObj) candidates.push(s.slice(firstObj, lastObj + 1));
+  if (firstArr !== -1 && lastArr > firstArr) candidates.push(s.slice(firstArr, lastArr + 1));
+
+  for (const c of candidates) {
+    const cleaned = c
+      .replace(/("(?:[^"\\]|\\.)*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str || '')
+      .replace(/("(?:[^"\\]|\\.)*")|,(\s*[}\]])/g, (m, str, close) => str || close)
+      .replace(/([{,]\s*)([A-Za-z_][\w]*)(\s*:)/g, '$1"$2"$3')
+      .replace(/:\s*'([^']*)'/g, ': "$1"');
+    for (const attempt of [c, cleaned]) {
+      try { return JSON.parse(attempt); } catch (e) { /* try next */ }
+    }
+  }
+  throw new Error('invalid');
+}
+
+function pick(obj, keys) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  const lower = {};
+  Object.keys(obj).forEach(k => { lower[k.toLowerCase().replace(/[\s_-]/g, '')] = obj[k]; });
+  for (const k of keys) if (lower[k] !== undefined) return lower[k];
+  return undefined;
+}
+
 function importItemsFromJSON(jsonText, mode) {
   const errorEl = document.getElementById('importError');
   errorEl.style.display = 'none';
   errorEl.textContent = '';
 
-  const normalised = jsonText.trim()
-    .replace(/[“”„‟]/g, '"')
-    .replace(/[‘’‚‛]/g, "'");
-
   let parsed;
   try {
-    parsed = JSON.parse(normalised);
+    parsed = parseLooseJSON(jsonText);
   } catch (e) {
     errorEl.textContent = 'Invalid JSON — make sure you copied the full response from ChatGPT.';
     errorEl.style.display = 'block';
     return;
   }
 
-  if (!parsed.items || !Array.isArray(parsed.items)) {
+  // Unwrap single-key wrappers like {"bill": {...}} and accept a bare array
+  while (parsed && !Array.isArray(parsed) && typeof parsed === 'object' &&
+         pick(parsed, ['items', 'lineitems', 'products', 'entries', 'orders']) === undefined &&
+         Object.keys(parsed).length === 1 && typeof Object.values(parsed)[0] === 'object') {
+    parsed = Object.values(parsed)[0];
+  }
+  const rawItems = Array.isArray(parsed)
+    ? parsed
+    : pick(parsed, ['items', 'lineitems', 'products', 'entries', 'orders']);
+
+  if (!Array.isArray(rawItems)) {
     errorEl.textContent = 'JSON must have an "items" array. Check that ChatGPT followed the prompt format.';
     errorEl.style.display = 'block';
     return;
@@ -243,9 +315,22 @@ function importItemsFromJSON(jsonText, mode) {
   const validItems = [];
   const skipped = [];
 
-  parsed.items.forEach((entry, idx) => {
-    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
-    const amount = parseFloat(entry.amount);
+  rawItems.forEach((entry, idx) => {
+    let name, amount;
+    if (Array.isArray(entry)) {
+      name = entry[0];
+      amount = toNumber(entry[1]);
+    } else if (entry && typeof entry === 'object') {
+      name = pick(entry, ['name', 'item', 'itemname', 'description', 'title', 'product']);
+      const qty = toNumber(pick(entry, ['quantity', 'qty']));
+      const total = toNumber(pick(entry, ['amount', 'total', 'price', 'cost', 'linetotal', 'value']));
+      amount = total;
+      if (isNaN(amount)) {
+        const unit = toNumber(pick(entry, ['unitprice', 'rate']));
+        if (!isNaN(unit)) amount = unit * (isNaN(qty) ? 1 : qty);
+      }
+    }
+    name = typeof name === 'string' ? name.trim() : (typeof name === 'number' ? String(name) : '');
     if (!name || isNaN(amount)) {
       skipped.push(idx + 1);
       return;
@@ -265,13 +350,23 @@ function importItemsFromJSON(jsonText, mode) {
     items = items.concat(validItems);
   }
 
-  // Auto-populate tax if present in JSON
-  const taxVal = parseFloat(parsed.tax);
-  if (!isNaN(taxVal) && taxVal > 0) {
-    document.getElementById('taxInput').value = taxVal;
-  } else if (!isNaN(taxVal)) {
-    document.getElementById('taxInput').value = '';
+  const meta = Array.isArray(parsed) ? {} : parsed;
+  const taxVal = toNumber(pick(meta, ['tax', 'taxes', 'gst', 'servicecharge', 'charges']));
+  const roundVal = toNumber(pick(meta, ['roundoff', 'rounding', 'roundingadjustment', 'adjustment']));
+  const billTotal = toNumber(pick(meta, ['total', 'grandtotal', 'billtotal', 'totalamount', 'amountpayable', 'netamount']));
+
+  const taxInput = document.getElementById('taxInput');
+  const roundInput = document.getElementById('roundOffInput');
+  const tax = !isNaN(taxVal) && taxVal > 0 ? taxVal : 0;
+  if (!isNaN(taxVal)) taxInput.value = tax || '';
+
+  let roundOff = !isNaN(roundVal) ? roundVal : 0;
+  if (!isNaN(billTotal) && billTotal > 0) {
+    // Reconcile with the printed total (covers restaurant rounding)
+    const itemsSum = items.reduce((a, it) => a + (it.amount || 0), 0);
+    roundOff = Math.round((billTotal - itemsSum - (parseFloat(taxInput.value) || 0)) * 100) / 100;
   }
+  if (!isNaN(roundVal) || !isNaN(billTotal)) roundInput.value = roundOff || '';
 
   renderItemsBody();
   renderSummary();
@@ -324,6 +419,7 @@ document.getElementById('addItemBtn').addEventListener('click', () => {
 });
 
 // ── Tax change ─────────────────────────────────────────────────
+document.getElementById('roundOffInput').addEventListener('input', renderSummary);
 document.getElementById('taxInput').addEventListener('input', renderSummary);
 
 // ── Render all ─────────────────────────────────────────────────
