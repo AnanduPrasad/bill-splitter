@@ -28,32 +28,36 @@
 
       <!-- Prompt display -->
       <div class="import-section-label">Step 1 — Copy this prompt and paste it into ChatGPT along with your bill photo</div>
-      <div class="prompt-box" id="chatgptPrompt">I will upload a photo of a bill. Extract all individual line items and return ONLY a JSON object in this exact format — no explanation, no markdown, just the raw JSON:
+      <div class="prompt-box" id="chatgptPrompt">Read the attached bill photo and return exactly ONE valid JSON object. Start with { and end with }. Do not repeat the object or add Markdown fences, headings, or explanations.
 
+Example (use the actual values from my bill, not these sample values):
 {
   "items": [
-    { "name": "Item name", "amount": 0.00 }
+    { "name": "Butter Chicken", "amount": 350.00 },
+    { "name": "Garlic Naan", "amount": 90.00 }
   ],
-  "tax": 0.00,
-  "round_off": 0.00,
-  "total": 0.00
+  "tax": 22.50,
+  "round_off": -0.50,
+  "total": 462.00
 }
 
 Rules:
+- "items" must be one array enclosed in square brackets [ ], even if there is only one item. Put each line item in its own { "name": "...", "amount": 0.00 } object inside the array. Separate item objects with commas, but do not add a comma after the last item.
+- "name": item description as it appears on the bill
+- "amount": full printed line amount for that item, not the unit price
+- "tax": combined tax, service charge, GST, and other extra fees (0 if none)
 - "round_off": rounding adjustment or discount printed on the bill, as a plain number (negative if it reduces the bill, 0 if none)
 - "total": the final grand total payable exactly as printed on the bill
-- "name": item description as it appears on the bill
-- "amount": price as a plain number, no currency symbol
-- "tax": total tax, service charge, GST, or any extra fee as a plain number (0 if none)
-- Do NOT include totals or subtotals in the items array
-- Output must be standard valid JSON: double quotes, no trailing commas, no comments, numbers without commas or symbols</div>
+- Do not include totals, subtotals, taxes, fees, or rounding as line items.
+- Use straight double quotes for keys and names. Write all amounts as JSON numbers, without quotes, currency symbols, or thousands separators.
+- Before sending, check that the response contains exactly one JSON object with the four keys shown above and that every item object is inside the "items" array.</div>
       <button class="btn btn-ghost btn-sm" id="copyPromptBtn" style="margin-top:8px;">Copy Prompt</button>
 
       <!-- Divider -->
       <div class="divider" style="margin: 16px 0;"></div>
 
       <!-- JSON paste area -->
-      <div class="import-section-label">Step 2 — Paste ChatGPT's JSON response here</div>
+      <div class="import-section-label">Step 2 — Paste one JSON object from ChatGPT here</div>
       <textarea
         id="jsonInput"
         class="json-textarea"
